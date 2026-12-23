@@ -4,8 +4,10 @@
 #include<fstream>
 #include<cmath>
 #include<cstdlib>
+#include<cstring>
 #include<unistd.h>
 #include<filesystem>
+#include<termios.h>
 namespace fs = std::filesystem;
 
 #define HEAD_WHITE		"\e[38;2;253;241;246m"
@@ -21,6 +23,8 @@ namespace fs = std::filesystem;
 #define BG_DARK			"\e[48;2;118;115;163m"
 #define BG_SDARK		"\e[48;2;105;97;121m"
 #define BG_RED			"\e[48;2;119;46;73m"
+
+// Getting cpu name
 std::string get_cpu_info()
 {
 	std::ifstream in("/proc/cpuinfo");
@@ -38,6 +42,7 @@ std::string get_cpu_info()
 	return "N/F";
 }
 
+// Gettign kernel
 std::string get_kernel_info()
 {
 	std::ifstream in("/proc/version");
@@ -53,6 +58,7 @@ std::string get_kernel_info()
 	return "N/F";
 }
 
+// Getting os name
 std::string get_os_info()
 {
 	std::ifstream in("/etc/os-release");
@@ -68,6 +74,7 @@ std::string get_os_info()
 	return "N/F";
 }
 
+// Getting uptime
 std::string get_uptime()
 {
 	std::string ret = "";
@@ -92,6 +99,7 @@ std::string get_uptime()
 	return ret;
 }
 
+// Getting ram info
 std::string get_mem_info()
 {
 	std::ifstream in("/proc/meminfo");
@@ -120,6 +128,7 @@ std::string get_mem_info()
 	return "N/F";
 }
 
+// Getting gpu info
 std::string get_gpu_info()
 {
 	const fs::path drm = "/sys/class/drm";
@@ -144,6 +153,7 @@ std::string get_gpu_info()
 		}	
 		uevent.close();
 		std::ifstream file("/usr/share/hwdata/pci.ids");
+		if(!file.is_open()) file.open("/usr/share/misc/pci.ids");
 		char vbuf[8], dbuf[8];
 		std::snprintf(vbuf, sizeof(vbuf), "%04x", ven);
 		std::snprintf(dbuf, sizeof(dbuf), "%04x", dev);
@@ -167,11 +177,13 @@ std::string get_gpu_info()
 	return "N/F";
 }
 
+// Getting shell info
 std::string get_shell_info()
 {
 	return std::string(getenv("SHELL"));
 }
 
+// Getting logname + hostname
 std::string get_host_info()
 {
 	char host[256] = {};
@@ -179,33 +191,71 @@ std::string get_host_info()
 	return std::string(getenv("LOGNAME")) + "@" + host;
 }
 
+// Checking kitty graphics support
+bool supports_kitty()
+{
+	if(!isatty(STDOUT_FILENO)) return false;
+	struct termios oldt, newt;
+	tcgetattr(STDIN_FILENO, &oldt);
+	newt = oldt;
+	newt.c_lflag &= ~(ICANON | ECHO);
+	newt.c_cc[VMIN] = 0;
+	newt.c_cc[VTIME] = 1;
+	tcsetattr(STDIN_FILENO, TCSANOW, &newt);
+
+	const char *query = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\"
+		"\x1b[c";
+	write(STDOUT_FILENO, query, strlen(query));
+
+	std::string res;
+	char buf[256];
+	bool got = false;
+	for(int i = 0; i < 20 && !got; ++i) {
+		size_t n = read(STDIN_FILENO, buf, sizeof(buf) - 1);
+		if(n > 0) {
+			buf[n] = '\0';
+			res += buf;
+			if(res.find("\x1b[?") != std::string::npos && res.back() == 'c') {
+				got = true;
+			}	
+		}
+	}
+	tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+	return res.find("i=31;OK") != std::string::npos;
+}
+
 int main()
 {
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠛⠉⢉⣉⠉⠛⠋⣉⣠⣤⣤⣤⣄⡉⠙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Host      - " << COLOR_RESET << get_host_info() << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⠿⠟⠛⠉" << HEAD_WHITE << "⢠⣶⣿⣿⣿⣿⠀⡀⣿⣿⣿⣿⣿⣿⣿⣷⠀⠀" << COLOR_RESET << "⣈⣉⡉⠙⠛⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    OS        - " << COLOR_RESET << get_os_info() << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⠟⠁" << HEAD_WHITE << "⣠⣶⠖⡀⡘⣿⣿⣿⣿⣿⠀⡇⢿⣿⣿⣿⡟⠉⢿⠏⡔⣰⣿⣿⣿⣿⣦⡀" << COLOR_RESET << "⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Kernel    - " << COLOR_RESET << get_kernel_info() << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⡟" << HEAD_WHITE << "⢀⣾⣿⠟⣀⢰⢰⡘⣿⣿⣿⣿⠀⣷⠸⣿⣿⣿⡇⣶⡄⢸⠃⣿⣿⣿⣿⣿⣿⣿⡄" << COLOR_RESET << "⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Shell     - " << COLOR_RESET << get_shell_info() << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⠇" << HEAD_WHITE << "⠀⠹⢋⣴⡏⢸⡆⠓⠈⠉⠁⠀⡀⠀⠀⠀⠀⠀⠀⣿⣿⡄⠸⢿⡟⡀⣿⣿⣿⠟⣁⠀" << COLOR_RESET << "⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    CPU       - " << COLOR_RESET << get_cpu_info() << '\n';
-	std::cout << "⣿⣿⣿⣿⡏" << HEAD_WHITE << "⢀⡆⠀⣼⣿⡿⠄⠀⠀⠀⠰⡾⠟⠋⠁⠀⠀⠀⠢⠈⠙⣿⡇⠈⠲⠀⣗⠘⢟⣥⡾⢃⠀" << COLOR_RESET << "⢀⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    GPU       - " << COLOR_RESET << get_gpu_info() << '\n';
-	std::cout << "⣿⣿⣿⣿" << HEAD_WHITE << "⠀⢸⣷⠄⢹⡏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠃⠈⠄⠒⣿⢠⣌⠻⢡⣿⣧⡈" << COLOR_RESET << "⠛⠻⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Memory    - " << COLOR_RESET << get_mem_info() << '\n';
-	std::cout << "⣿⣿⣿⣿⣇" << HEAD_WHITE << "⠘⡃⠀⠀⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠃⢀⠙⣧⡙⠿⠿⠧⢀⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Uptime    - " << COLOR_RESET << get_uptime() << '\n';
-	std::cout << "⣿⣿⣿⣿⠏" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠳⠈⢷⡐⣶⣿⣿⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⣿⠋" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀" << BODY_WHITE << "⣠" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⡈⡇⠈⢁⢀⡄" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⡏" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀" << BODY_WHITE << "⣴⣿⡄" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠁⣿⠀⠈⣿⡅" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⠁⠀⠀⠀⠀⠀" << BODY_WHITE << "⢠⣾⣿⣿⣷⡀" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡟⠀⠀⢱⡃" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿" << BODY_WHITE << "⠀⠀⠀⠀⠀⣬⣭⣛⡛⠿⠿⣷⡄⠀⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⠀⠀⠀⠀⠀⠀⠀⠀⠀" << HEAD_WHITE << "⠃⠀⠀⢸⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿" << HAIR_RED << "⠀⠀⢸⡄⠀" << BODY_WHITE <<"⠸⢿⣟⡛⠿⢶⣶⣾⣷⣼⣿⠀⠀⠀⠀⠀⠀⠀⣰⡇⠀⠀⠀⠀" << COLOR_RESET << "⠆⠲⠖⠶⠆⠀⠀⠀" << HEAD_WHITE << "⢸⡅" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⡆" << HAIR_RED << "⠀⢠⡄⠀⠀⠀⠀" << BODY_WHITE << "⠉⠻⢶⣽⣿⣿⣿⣿⣣⣭⣽⠽⠟⠛⠛⠟⠀⠀⠀⠀" << COLOR_RESET << "⣄⣤⣄⣤⣄⠄" << HEAD_WHITE << "⠀⠀⠀⡼⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⡿⠇" << HAIR_RED << "⠀⠘⠇" << BODY_WHITE << "⢸⣇" << EYE_RED << "⢹⣷⣶⡄" << BODY_WHITE << "⢀⣻⣿⣿⣿⡿⠉⠉" << EYE_RED << "⣀⣀⣀⣀⣀⡀" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣿⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" <<'\n';
-	std::cout << HAIR_RED "⠁⠠⠲⡆⠀⠞" << BODY_WHITE << "⣨⣿" << EYE_RED << "⠸⠿⠿⠇" << BODY_WHITE << "⣸⣿⣿⣿⣿⣿⣿⡇" << EYE_RED << "⣿⣿⣿⣿⣿⠃⠆" << HAIR_RED << "⠀⠀⠀⠀⠀⠀⠀⠀⣷⠀⠀" << HEAD_WHITE << "⢸⣿⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⠗" << HAIR_RED << "⠀⣠⣾⡇" << BODY_WHITE << "⢾⣿⣿⡶" << GUM_ORANGE << "⣪⣭⣤⣭⣝" << BODY_WHITE << "⢿⣿⣿⣿⣿⣷⣶⣦" << EYE_RED << "⣭⠭⡛" << COLOR_RESET << "⠀⠀⠀⠀⢈⠐⠠⠀⠀" << HAIR_RED << "⣰⣿⠀⠀" << HEAD_WHITE << "⠈⠿⠇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n'; 
-	std::cout << "⣄" << HAIR_RED << "⡈⠙⠋⣳⡈" << BODY_WHITE << "⢿⡟" << GUM_ORANGE << "⣴⣿⣿⣿⣿⣿⣆" << BODY_WHITE << "⢻⣿⣿⣿⣿⣿⣿⣿⣿⣷⣿⣿⠃" << HAIR_RED << "⠀⠀⠀⠀⠀⢠⠟⢁⠀⠀⠀⠀⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⡀" << HAIR_RED << "⠀⢋⣁" << COLOR_RESET << "⣀" << BODY_WHITE << "⠁" << GUM_ORANGE << "⡻⢿⣿⣿⣿⣿⠏" << BODY_WHITE << "⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠟⠀⠀⠀⠀" << HAIR_RED << "⠀⢠⣶⡞⠿⠷⠄⠀⠀⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << GUM_ORANGE << "⡈⠳⢶⣭⠍⠁" << BODY_WHITE << "⠚⠛⠛⠛⠟⠛⠛⠛⠋⡉" << HEAD_WHITE << "⢠⠖⠁⢾⠀⠀⢀⣠⣄⣀⣀⣶⣶⠀⢀⠀⠀" << COLOR_RESET << "⠸⣿⣿⣿⣿⣿⣿" << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << BODY_WHITE << "⢻⠲⣦⣤⣶⣾⣷⣦⠈⠋⠀⠂⠂⠀⠀⠁⠃⠀⠀⠀" << HEAD_WHITE << "⣰⣟⣿⣿⣿⣾⡿⠟⢻⡄⠘⢳⣀⠀⠀⠀" << COLOR_RESET << "⠈⡈⠀⢹    " << BG_WHITE << "     " << BG_PURP << "     " << BG_DARK << "     " << BG_SDARK << "     " << BG_RED << "     " << COLOR_RESET << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << BODY_WHITE << "⢸⡠⣿⣿⣿⣿⣿⣧" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢻⣷⠿⠛⠋⠁⣠⡆⠈⠓⠀⠀⠛⠿⠆⠌⠁" << COLOR_RESET << "⠀⣠⣾    " << BG_WHITE << "     " << BG_PURP << "     " << BG_DARK << "     " << BG_SDARK << "     " << BG_RED << "     " << COLOR_RESET << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << BODY_WHITE << "⠈⠛⠛⠛⠛⠛⠛⠛" << COLOR_RESET << "⠀⣤⣤⡀⢀⣀⡤⢠⣤⡀⢠⡀" << HEAD_WHITE << "⠋⠀⠴⠚⠛⠛⠛⠛⠛⠒" << COLOR_RESET << "⣀⠀⠀⢠⣤⣤⣶⣾⣿⣿" << '\n';
-	std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣿⣷⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << '\n';
+	if(!isatty(STDOUT_FILENO)) return 0;
+	if(supports_kitty()){
+		std::cout << "Term is support kitty graphics!\n";
+	} else {
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠛⠉⢉⣉⠉⠛⠋⣉⣠⣤⣤⣤⣄⡉⠙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Host      - " << COLOR_RESET << get_host_info() << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⠿⠟⠛⠉" << HEAD_WHITE << "⢠⣶⣿⣿⣿⣿⠀⡀⣿⣿⣿⣿⣿⣿⣿⣷⠀⠀" << COLOR_RESET << "⣈⣉⡉⠙⠛⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    OS        - " << COLOR_RESET << get_os_info() << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⠟⠁" << HEAD_WHITE << "⣠⣶⠖⡀⡘⣿⣿⣿⣿⣿⠀⡇⢿⣿⣿⣿⡟⠉⢿⠏⡔⣰⣿⣿⣿⣿⣦⡀" << COLOR_RESET << "⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Kernel    - " << COLOR_RESET << get_kernel_info() << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⡟" << HEAD_WHITE << "⢀⣾⣿⠟⣀⢰⢰⡘⣿⣿⣿⣿⠀⣷⠸⣿⣿⣿⡇⣶⡄⢸⠃⣿⣿⣿⣿⣿⣿⣿⡄" << COLOR_RESET << "⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Shell     - " << COLOR_RESET << get_shell_info() << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⠇" << HEAD_WHITE << "⠀⠹⢋⣴⡏⢸⡆⠓⠈⠉⠁⠀⡀⠀⠀⠀⠀⠀⠀⣿⣿⡄⠸⢿⡟⡀⣿⣿⣿⠟⣁⠀" << COLOR_RESET << "⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    CPU       - " << COLOR_RESET << get_cpu_info() << '\n';
+		std::cout << "⣿⣿⣿⣿⡏" << HEAD_WHITE << "⢀⡆⠀⣼⣿⡿⠄⠀⠀⠀⠰⡾⠟⠋⠁⠀⠀⠀⠢⠈⠙⣿⡇⠈⠲⠀⣗⠘⢟⣥⡾⢃⠀" << COLOR_RESET << "⢀⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    GPU       - " << COLOR_RESET << get_gpu_info() << '\n';
+		std::cout << "⣿⣿⣿⣿" << HEAD_WHITE << "⠀⢸⣷⠄⢹⡏⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠃⠈⠄⠒⣿⢠⣌⠻⢡⣿⣧⡈" << COLOR_RESET << "⠛⠻⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Memory    - " << COLOR_RESET << get_mem_info() << '\n';
+		std::cout << "⣿⣿⣿⣿⣇" << HEAD_WHITE << "⠘⡃⠀⠀⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠃⢀⠙⣧⡙⠿⠿⠧⢀⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Uptime    - " << COLOR_RESET << get_uptime() << '\n';
+		std::cout << "⣿⣿⣿⣿⠏" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠳⠈⢷⡐⣶⣿⣿⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⣿⠋" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀" << BODY_WHITE << "⣠" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⡈⡇⠈⢁⢀⡄" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⡏" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀" << BODY_WHITE << "⣴⣿⡄" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠁⣿⠀⠈⣿⡅" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⠁⠀⠀⠀⠀⠀" << BODY_WHITE << "⢠⣾⣿⣿⣷⡀" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡟⠀⠀⢱⡃" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿" << BODY_WHITE << "⠀⠀⠀⠀⠀⣬⣭⣛⡛⠿⠿⣷⡄⠀⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⠀⠀⠀⠀⠀⠀⠀⠀⠀" << HEAD_WHITE << "⠃⠀⠀⢸⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿" << HAIR_RED << "⠀⠀⢸⡄⠀" << BODY_WHITE <<"⠸⢿⣟⡛⠿⢶⣶⣾⣷⣼⣿⠀⠀⠀⠀⠀⠀⠀⣰⡇⠀⠀⠀⠀" << COLOR_RESET << "⠆⠲⠖⠶⠆⠀⠀⠀" << HEAD_WHITE << "⢸⡅" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⡆" << HAIR_RED << "⠀⢠⡄⠀⠀⠀⠀" << BODY_WHITE << "⠉⠻⢶⣽⣿⣿⣿⣿⣣⣭⣽⠽⠟⠛⠛⠟⠀⠀⠀⠀" << COLOR_RESET << "⣄⣤⣄⣤⣄⠄" << HEAD_WHITE << "⠀⠀⠀⡼⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⡿⠇" << HAIR_RED << "⠀⠘⠇" << BODY_WHITE << "⢸⣇" << EYE_RED << "⢹⣷⣶⡄" << BODY_WHITE << "⢀⣻⣿⣿⣿⡿⠉⠉" << EYE_RED << "⣀⣀⣀⣀⣀⡀" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣿⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" <<'\n';
+		std::cout << HAIR_RED "⠁⠠⠲⡆⠀⠞" << BODY_WHITE << "⣨⣿" << EYE_RED << "⠸⠿⠿⠇" << BODY_WHITE << "⣸⣿⣿⣿⣿⣿⣿⡇" << EYE_RED << "⣿⣿⣿⣿⣿⠃⠆" << HAIR_RED << "⠀⠀⠀⠀⠀⠀⠀⠀⣷⠀⠀" << HEAD_WHITE << "⢸⣿⡇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⠗" << HAIR_RED << "⠀⣠⣾⡇" << BODY_WHITE << "⢾⣿⣿⡶" << GUM_ORANGE << "⣪⣭⣤⣭⣝" << BODY_WHITE << "⢿⣿⣿⣿⣿⣷⣶⣦" << EYE_RED << "⣭⠭⡛" << COLOR_RESET << "⠀⠀⠀⠀⢈⠐⠠⠀⠀" << HAIR_RED << "⣰⣿⠀⠀" << HEAD_WHITE << "⠈⠿⠇" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n'; 
+		std::cout << "⣄" << HAIR_RED << "⡈⠙⠋⣳⡈" << BODY_WHITE << "⢿⡟" << GUM_ORANGE << "⣴⣿⣿⣿⣿⣿⣆" << BODY_WHITE << "⢻⣿⣿⣿⣿⣿⣿⣿⣿⣷⣿⣿⠃" << HAIR_RED << "⠀⠀⠀⠀⠀⢠⠟⢁⠀⠀⠀⠀⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⡀" << HAIR_RED << "⠀⢋⣁" << COLOR_RESET << "⣀" << BODY_WHITE << "⠁" << GUM_ORANGE << "⡻⢿⣿⣿⣿⣿⠏" << BODY_WHITE << "⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠟⠀⠀⠀⠀" << HAIR_RED << "⠀⢠⣶⡞⠿⠷⠄⠀⠀⠀" << COLOR_RESET << "⢸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << GUM_ORANGE << "⡈⠳⢶⣭⠍⠁" << BODY_WHITE << "⠚⠛⠛⠛⠟⠛⠛⠛⠋⡉" << HEAD_WHITE << "⢠⠖⠁⢾⠀⠀⢀⣠⣄⣀⣀⣶⣶⠀⢀⠀⠀" << COLOR_RESET << "⠸⣿⣿⣿⣿⣿⣿" << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << BODY_WHITE << "⢻⠲⣦⣤⣶⣾⣷⣦⠈⠋⠀⠂⠂⠀⠀⠁⠃⠀⠀⠀" << HEAD_WHITE << "⣰⣟⣿⣿⣿⣾⡿⠟⢻⡄⠘⢳⣀⠀⠀⠀" << COLOR_RESET << "⠈⡈⠀⢹    " << BG_WHITE << "     " << BG_PURP << "     " << BG_DARK << "     " << BG_SDARK << "     " << BG_RED << "     " << COLOR_RESET << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << BODY_WHITE << "⢸⡠⣿⣿⣿⣿⣿⣧" << HEAD_WHITE << "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢻⣷⠿⠛⠋⠁⣠⡆⠈⠓⠀⠀⠛⠿⠆⠌⠁" << COLOR_RESET << "⠀⣠⣾    " << BG_WHITE << "     " << BG_PURP << "     " << BG_DARK << "     " << BG_SDARK << "     " << BG_RED << "     " << COLOR_RESET << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⡇" << BODY_WHITE << "⠈⠛⠛⠛⠛⠛⠛⠛" << COLOR_RESET << "⠀⣤⣤⡀⢀⣀⡤⢠⣤⡀⢠⡀" << HEAD_WHITE << "⠋⠀⠴⠚⠛⠛⠛⠛⠛⠒" << COLOR_RESET << "⣀⠀⠀⢠⣤⣤⣶⣾⣿⣿" << '\n';
+		std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣿⣷⣷⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << '\n';
+	}
 	return 0;
 }
