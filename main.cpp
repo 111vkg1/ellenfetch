@@ -1,9 +1,11 @@
 #include<iostream>
 #include<stdio.h>
 #include<typeinfo>
+#include<algorithm>
 #include<fstream>
 #include<cmath>
 #include<cstdlib>
+#include<sstream>
 #include<cstring>
 #include<unistd.h>
 #include<filesystem>
@@ -194,9 +196,9 @@ std::string get_host_info()
 // Checking kitty graphics support
 bool supports_kitty()
 {
-	if(!isatty(STDOUT_FILENO)) return false;
+	if(!isatty(STDOUT_FILENO) || !isatty(STDIN_FILENO)) return false;
 	struct termios oldt, newt;
-	tcgetattr(STDIN_FILENO, &oldt);
+	if(tcgetattr(STDIN_FILENO, &oldt) != 0) return false;
 	newt = oldt;
 	newt.c_lflag &= ~(ICANON | ECHO);
 	newt.c_cc[VMIN] = 0;
@@ -215,8 +217,9 @@ bool supports_kitty()
 		if(n > 0) {
 			buf[n] = '\0';
 			res += buf;
-			if(res.find("\x1b[?") != std::string::npos && res.back() == 'c') {
-				got = true;
+			if(res.find("\x1b[?") != std::string::npos) {
+				size_t c = res.find('c', res.find("\x1b[?"));
+				if(c != std::string::npos) got = true;
 			}	
 		}
 	}
@@ -224,11 +227,36 @@ bool supports_kitty()
 	return res.find("i=31;OK") != std::string::npos;
 }
 
+void write_all(int fd, const char* data, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, data + off, len - off);
+        if (n <= 0) break;
+        off += n;
+    }
+}
+
+void draw_kitty()
+{
+	system("clear");
+	system("kitty +kitten icat --align left ellen_small.png");
+	write_all(STDOUT_FILENO, "\033[1;33H", 8);
+	std::cout << ELLEN_PURPLE << "    Host      - " << COLOR_RESET << get_host_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    OS        - " << COLOR_RESET << get_os_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    Kernel    - " << COLOR_RESET << get_kernel_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    Shell     - " << COLOR_RESET << get_shell_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    CPU       - " << COLOR_RESET << get_cpu_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    GPU       - " << COLOR_RESET << get_gpu_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    Memory    - " << COLOR_RESET << get_mem_info() << '\n';
+    std::cout << ELLEN_PURPLE << "                                    Uptime    - " << COLOR_RESET << get_uptime() << '\n';
+    std::cout << "\n\n\n\n\n\n";
+}
+
 int main()
 {
 	if(!isatty(STDOUT_FILENO)) return 0;
 	if(supports_kitty()){
-		std::cout << "Term is support kitty graphics!\n";
+		draw_kitty();
 	} else {
 		std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << '\n';
 		std::cout << "⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠛⠉⢉⣉⠉⠛⠋⣉⣠⣤⣤⣤⣄⡉⠙⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿" << ELLEN_PURPLE << "    Host      - " << COLOR_RESET << get_host_info() << '\n';
