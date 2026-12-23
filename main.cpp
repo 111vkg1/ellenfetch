@@ -108,11 +108,11 @@ std::string get_mem_info()
 	std::string geted;
 	float total = 0, used = 0;
 	while(getline(in, geted)){
-		if(geted.find("MemAvailable")){
+		if(geted.find("MemTotal") != std::string::npos){
 			size_t pos = geted.find(":") + 1;
 			geted = geted.substr(pos, geted.size()-pos);
 			total = (float(atoi(geted.c_str()))/1024.0/1024.0);
-		} else if(geted.find("Active")) {
+		} else if(geted.find("MemAvailable") != std::string::npos) {
 			size_t pos = geted.find(":") + 1;
 			geted = geted.substr(pos, geted.size()-pos);
 			used = (float(atoi(geted.c_str()))/1024.0/1024.0);
