@@ -239,7 +239,7 @@ void write_all(int fd, const char* data, size_t len) {
 void draw_kitty()
 {
 	system("clear");
-	system("kitty +kitten icat --align left ellen_small.png");
+	system("kitty +kitten icat --align left /usr/share/ellenfetch/ellen_small.png");
 	write_all(STDOUT_FILENO, "\033[1;33H", 8);
 	std::cout << ELLEN_PURPLE << "    Host      - " << COLOR_RESET << get_host_info() << '\n';
     std::cout << ELLEN_PURPLE << "                                    OS        - " << COLOR_RESET << get_os_info() << '\n';
@@ -249,7 +249,7 @@ void draw_kitty()
     std::cout << ELLEN_PURPLE << "                                    GPU       - " << COLOR_RESET << get_gpu_info() << '\n';
     std::cout << ELLEN_PURPLE << "                                    Memory    - " << COLOR_RESET << get_mem_info() << '\n';
     std::cout << ELLEN_PURPLE << "                                    Uptime    - " << COLOR_RESET << get_uptime() << '\n';
-    std::cout << "\n\n\n\n\n\n";
+    std::cout << "\n\n\n\n\n\n\n\n";
 }
 
 int main()
